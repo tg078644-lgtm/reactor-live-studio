@@ -366,7 +366,9 @@ class StreamingForegroundService : Service(), ConnectChecker {
                     val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                     val outFile = File(moviesDir, "CastForge_$stamp.mp4")
                     activeOutputMp4Path = outFile.absolutePath
-                    stream.startRecord(outFile.absolutePath)
+                    stream.startRecord(outFile.absolutePath) { status ->
+                        Log.i(TAG, "Local MP4 recording status: $status")
+                    }
                     isRecordingActive = true
                 }.onFailure {
                     Log.w(TAG, "Local MP4 recording failed to start: ${it.message}")
