@@ -90,6 +90,7 @@ class StreamEnginePlugin : Plugin() {
                             put("activeEndpoints", intent.getIntExtra("activeEndpoints", 0))
                             put("reconnectAttempt", intent.getIntExtra("reconnectAttempt", 0))
                             put("isRecording", intent.getBooleanExtra("isRecording", false))
+                            put("errorMessage", intent.getStringExtra("errorMessage") ?: "")
                         }
                         notifyListeners("telemetry", payload)
                     }
@@ -163,11 +164,14 @@ class StreamEnginePlugin : Plugin() {
         }
     }
 
-    private fun missingRequiredAliasesForStart(): Array<String> {
+    private fun missingRequiredAliasesForStart(sourceMode: String): Array<String> {
         val missing = mutableListOf<String>()
-        if (!hasPermissionGranted(Manifest.permission.CAMERA)) {
+        if ((sourceMode == "camera" || sourceMode == "dual_pip") &&
+            !hasPermissionGranted(Manifest.permission.CAMERA)
+        ) {
             missing.add("camera")
         }
+        // RECORD_AUDIO is required by Android 10+ AudioPlaybackCapture (internal phone audio)
         if (!hasPermissionGranted(Manifest.permission.RECORD_AUDIO)) {
             missing.add("microphone")
         }
@@ -277,7 +281,8 @@ class StreamEnginePlugin : Plugin() {
     fun startStream(call: PluginCall) {
         try {
             // Always request runtime CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS before starting stream/screen capture
-            val missing = missingRequiredAliasesForStart()
+            val sourceMode = call.getString("sourceMode", "screen") ?: "screen"
+            val missing = missingRequiredAliasesForStart(sourceMode)
             if (missing.isNotEmpty()) {
                 requestPermissionForAliases(missing, call, "startStreamAfterPermissions")
                 return

@@ -53,7 +53,10 @@ export const DestinationsPanel: React.FC<DestinationsPanelProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
 
   const enabledTargets = destinations.filter((d) => d.enabled);
-  const readyTargets = enabledTargets.filter((d) => d.rtmpUrl.trim() && d.streamKey.trim());
+  const readyTargets = enabledTargets.filter((d) => {
+    const k = d.streamKey.trim();
+    return Boolean(k && !k.toLowerCase().includes('demo') && (d.rtmpUrl.trim() || k.startsWith('rtmp')));
+  });
 
   const handleSave = () => {
     onSaveDestinations();
@@ -147,9 +150,27 @@ export const DestinationsPanel: React.FC<DestinationsPanelProps> = ({
                         type="url"
                         value={dest.rtmpUrl}
                         onChange={(e) => onUpdateDestination(dest.id, { rtmpUrl: e.target.value })}
-                        placeholder="rtmps://..."
+                        placeholder="rtmps://a.rtmps.youtube.com:443/live2"
                         className="w-full h-10 px-3 rounded-lg bg-[#0B0D10] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100 focus:outline-none focus:border-rose-500"
                       />
+                      {dest.platform === 'youtube' && (
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateDestination(dest.id, { rtmpUrl: 'rtmps://a.rtmps.youtube.com:443/live2' })}
+                            className="px-2 py-0.5 rounded bg-[#1C222C] hover:bg-[#252D3A] text-[10px] text-emerald-300 border border-white/[0.08]"
+                          >
+                            Use RTMPS (:443, recommended)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateDestination(dest.id, { rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2' })}
+                            className="px-2 py-0.5 rounded bg-[#1C222C] hover:bg-[#252D3A] text-[10px] text-zinc-300 border border-white/[0.08]"
+                          >
+                            Use RTMP (:1935 fallback)
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[11px] text-zinc-400 mb-1">Stream Key (Encrypted Storage)</label>
@@ -158,7 +179,7 @@ export const DestinationsPanel: React.FC<DestinationsPanelProps> = ({
                           type={keyVisible ? 'text' : 'password'}
                           value={dest.streamKey}
                           onChange={(e) => onUpdateDestination(dest.id, { streamKey: e.target.value })}
-                          placeholder="Paste platform stream key"
+                          placeholder={dest.platform === 'youtube' ? 'Paste key from YouTube Studio → Go Live' : 'Paste platform stream key'}
                           className="w-full h-10 pl-3 pr-10 rounded-lg bg-[#0B0D10] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100 focus:outline-none focus:border-rose-500"
                         />
                         <button
@@ -172,6 +193,11 @@ export const DestinationsPanel: React.FC<DestinationsPanelProps> = ({
                           {keyVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
+                      {dest.streamKey.toLowerCase().includes('demo') && (
+                        <p className="text-[11px] text-amber-300 mt-1">
+                          Placeholder demo key detected — replace with your real YouTube Studio stream key.
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}

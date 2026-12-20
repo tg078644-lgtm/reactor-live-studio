@@ -238,11 +238,34 @@ export const streamEngineBridge = {
     return { storage: 'Browser Local Vault (EncryptedSharedPreferences on Android)' };
   },
 
+  addListener(
+    eventName: 'telemetry' | 'bubbleCommand',
+    listenerFunc: (data: Record<string, unknown>) => void
+  ): Promise<{ remove: () => Promise<void> }> {
+    if (isNativeAndroidRuntime()) {
+      return NativeStreamEngine.addListener(eventName, listenerFunc);
+    }
+    return Promise.resolve({ remove: async () => {} });
+  },
+
   async loadDestinations(): Promise<RtmpDestination[] | null> {
+    const sanitize = (list: RtmpDestination[]): RtmpDestination[] =>
+      list.map((d) => {
+        const cleanKey = (d.streamKey || '').trim();
+        const isDemo = cleanKey.toLowerCase().includes('demo');
+        let rtmpUrl = (d.rtmpUrl || '').trim();
+        if (d.platform === 'youtube' || rtmpUrl.includes('youtube.com')) {
+          rtmpUrl = rtmpUrl
+            .replace(/^rtmps:\/\/a\.rtmps?\.youtube\.com(?::\d+)?/i, 'rtmps://a.rtmps.youtube.com:443')
+            .replace(/^rtmps:\/\/b\.rtmps?\.youtube\.com(?::\d+)?/i, 'rtmps://b.rtmps.youtube.com:443');
+        }
+        return { ...d, rtmpUrl, streamKey: isDemo ? '' : cleanKey };
+      });
+
     if (isNativeAndroidRuntime()) {
       try {
         const res = await NativeStreamEngine.loadDestinationsSecure();
-        if (res?.destinations?.length) return res.destinations;
+        if (res?.destinations?.length) return sanitize(res.destinations);
       } catch (err) {
         console.warn('[CastForge] Native loadDestinationsSecure failed safely:', err);
       }
@@ -251,7 +274,7 @@ export const streamEngineBridge = {
       const raw = localStorage.getItem(STORAGE_KEYS.destinations);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as RtmpDestination[];
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+      return Array.isArray(parsed) && parsed.length > 0 ? sanitize(parsed) : null;
     } catch {
       return null;
     }

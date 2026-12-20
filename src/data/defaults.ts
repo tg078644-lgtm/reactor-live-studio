@@ -214,8 +214,8 @@ export const DEFAULT_DESTINATIONS: RtmpDestination[] = [
     id: 'dest-youtube',
     platform: 'youtube',
     name: 'YouTube Live',
-    rtmpUrl: 'rtmps://a.rtmp.youtube.com/live2',
-    streamKey: 'yt-live-8x4k-m92p-demo-key',
+    rtmpUrl: 'rtmps://a.rtmps.youtube.com:443/live2',
+    streamKey: '',
     enabled: true,
   },
   {
@@ -223,8 +223,8 @@ export const DEFAULT_DESTINATIONS: RtmpDestination[] = [
     platform: 'kick',
     name: 'Kick',
     rtmpUrl: 'rtmps://fa723fc1b171.global-contribute.live-video.net/app',
-    streamKey: 'sk_us-west-2_kick_demo_9410',
-    enabled: true,
+    streamKey: '',
+    enabled: false,
   },
   {
     id: 'dest-twitch',
@@ -253,14 +253,14 @@ export const DEFAULT_DESTINATIONS: RtmpDestination[] = [
 ];
 
 export const DEFAULT_QUALITY: StreamQualityConfig = {
-  resolution: '1080p',
+  resolution: '720p',
   orientation: '16:9',
-  fps: 60,
-  videoBitrateKbps: 4500,
-  audioBitrateKbps: 192,
+  fps: 30,
+  videoBitrateKbps: 3500,
+  audioBitrateKbps: 128,
   disconnectProtection: true,
   reconnectSlateMessage: 'Signal fluctuating — Reconnecting live feed automatically...',
-  recordLocalVod: true,
+  recordLocalVod: false,
   offlineRecordOnly: false,
 };
 
@@ -286,17 +286,17 @@ export const DEFAULT_AUDIO_CHANNELS: AudioChannelState[] = [
   {
     id: 'mic',
     label: 'Microphone',
-    subtitle: 'Voiceover & headset',
-    volume: 85,
-    muted: false,
-    db: -48,
-    peakDb: -48,
+    subtitle: 'OFF by default (internal phone audio only)',
+    volume: 0,
+    muted: true,
+    db: -60,
+    peakDb: -60,
   },
   {
     id: 'game',
     label: 'Device / Game Audio',
-    subtitle: 'Internal Android capture',
-    volume: 74,
+    subtitle: 'Pure internal Android audio (no speaker/room noise)',
+    volume: 100,
     muted: false,
     db: -52,
     peakDb: -52,

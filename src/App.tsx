@@ -11,7 +11,7 @@ import {
   Square,
   Video,
 } from 'lucide-react';
-import { streamEngineBridge } from './bridge/streamEngine';
+import { isNativeAndroidRuntime, streamEngineBridge } from './bridge/streamEngine';
 import { AndroidPackagePanel } from './components/AndroidPackagePanel';
 import { AudioMixerPanel } from './components/AudioMixerPanel';
 import { DestinationsPanel } from './components/DestinationsPanel';
@@ -71,7 +71,7 @@ export default function App() {
     return loaded?.[0]?.id ?? DEFAULT_SCENES[0].id;
   });
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>('layer-web-arena');
-  const [sourceMode, setSourceMode] = useState<SourceMode>('dual_pip');
+  const [sourceMode, setSourceMode] = useState<SourceMode>('screen');
   const [destinations, setDestinations] = useState<RtmpDestination[]>(DEFAULT_DESTINATIONS);
   const [storageBackendLabel, setStorageBackendLabel] = useState<string>('EncryptedSharedPreferences Vault');
   const [quality, setQuality] = useState<StreamQualityConfig>(
@@ -125,7 +125,11 @@ export default function App() {
 
   const activeScene = scenes.find((s) => s.id === activeSceneId) ?? scenes[0];
   const micChannel = audioChannels.find((c) => c.id === 'mic') ?? audioChannels[0];
-  const armedDestinations = destinations.filter((d) => d.enabled && d.rtmpUrl.trim() && d.streamKey.trim());
+  const armedDestinations = destinations.filter((d) => {
+    const key = d.streamKey.trim();
+    const url = d.rtmpUrl.trim();
+    return d.enabled && key.length > 0 && !key.toLowerCase().includes('demo') && (url.length > 0 || key.startsWith('rtmp'));
+  });
 
   // Initialize Capacitor native bridge & load encrypted RTMP vault
   useEffect(() => {
@@ -136,8 +140,47 @@ export default function App() {
     streamEngineBridge.loadDestinations().then((saved) => {
       if (mounted && saved) setDestinations(saved);
     });
+
+    let removeListener: (() => Promise<void>) | null = null;
+    if (isNativeAndroidRuntime()) {
+      streamEngineBridge
+        .addListener('telemetry', (data) => {
+          if (!mounted) return;
+          const nativeStatus = String(data.status || 'idle');
+          const errMsg = String(data.errorMessage || '');
+          if (nativeStatus === 'error') {
+            setStreamStatus('idle');
+            if (errMsg) setNoticeBanner(errMsg);
+          } else if (
+            nativeStatus === 'idle' ||
+            nativeStatus === 'connecting' ||
+            nativeStatus === 'live' ||
+            nativeStatus === 'reconnecting'
+          ) {
+            setStreamStatus(nativeStatus);
+            if (errMsg && nativeStatus === 'reconnecting') {
+              setNoticeBanner(errMsg);
+            }
+          }
+          setTelemetry((prev) => ({
+            ...prev,
+            fps: typeof data.fps === 'number' ? data.fps : prev.fps,
+            bitrateKbps: typeof data.bitrateKbps === 'number' ? data.bitrateKbps : prev.bitrateKbps,
+            droppedFramesPct: typeof data.droppedFramesPct === 'number' ? data.droppedFramesPct : prev.droppedFramesPct,
+            uptimeSec: typeof data.uptimeSec === 'number' ? data.uptimeSec : prev.uptimeSec,
+            activeEndpoints: typeof data.activeEndpoints === 'number' ? data.activeEndpoints : prev.activeEndpoints,
+            reconnectAttempt: typeof data.reconnectAttempt === 'number' ? data.reconnectAttempt : prev.reconnectAttempt,
+          }));
+        })
+        .then((handle) => {
+          removeListener = handle.remove;
+        })
+        .catch(() => {});
+    }
+
     return () => {
       mounted = false;
+      removeListener?.().catch(() => {});
     };
   }, []);
 
@@ -190,9 +233,9 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [micHardwareActive, streamStatus]);
 
-  // Live Telemetry & Periodic Chat Feed while ON AIR
+  // Live Telemetry & Periodic Chat Feed while ON AIR (skipped on native Android — real telemetry comes from ForegroundService)
   useEffect(() => {
-    if (streamStatus !== 'live') return;
+    if (streamStatus !== 'live' || isNativeAndroidRuntime()) return;
 
     const tick = window.setInterval(() => {
       const elapsed = Math.max(1, Math.floor((Date.now() - streamStartEpochRef.current) / 1000));
@@ -439,22 +482,32 @@ export default function App() {
         return;
       }
 
-      window.setTimeout(() => {
+      if (isNativeAndroidRuntime()) {
         streamStartEpochRef.current = Date.now();
-        if (quality.recordLocalVod || quality.offlineRecordOnly) {
-          startLocalRecorderIfPossible();
-        }
-        setStreamStatus('live');
-        setTelemetry({
-          fps: quality.fps,
-          droppedFramesPct: 0,
-          bitrateKbps: quality.offlineRecordOnly ? 0 : quality.videoBitrateKbps,
-          uptimeSec: 1,
-          activeEndpoints: quality.offlineRecordOnly ? 0 : armedDestinations.length,
-          reconnectAttempt: 0,
-          reconnectNextSec: 0,
-        });
-      }, 650);
+        // Real status transitions (connecting -> live / reconnecting / error) come from RootEncoder ConnectChecker
+        showTempNotice(
+          quality.offlineRecordOnly
+            ? 'Local MP4 recording started (internal audio only).'
+            : 'Connecting to YouTube RTMPS… (internal phone audio only)'
+        );
+      } else {
+        window.setTimeout(() => {
+          streamStartEpochRef.current = Date.now();
+          if (quality.recordLocalVod || quality.offlineRecordOnly) {
+            startLocalRecorderIfPossible();
+          }
+          setStreamStatus('live');
+          setTelemetry({
+            fps: quality.fps,
+            droppedFramesPct: 0,
+            bitrateKbps: quality.offlineRecordOnly ? 0 : quality.videoBitrateKbps,
+            uptimeSec: 1,
+            activeEndpoints: quality.offlineRecordOnly ? 0 : armedDestinations.length,
+            reconnectAttempt: 0,
+            reconnectNextSec: 0,
+          });
+        }, 650);
+      }
     } catch {
       setStreamStatus('idle');
       showTempNotice('Unable to start streaming session. Verify permissions and try again.');
